@@ -1,0 +1,1099 @@
+
+<!DOCTYPE html>
+<html lang="uz">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Minecraft 3D World</title>
+
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+body{overflow:hidden;background:#87ceeb;font-family:Arial}
+canvas{display:block}
+
+#menu{
+ position:fixed;inset:0;z-index:10;
+ display:flex;align-items:center;justify-content:center;
+ background:linear-gradient(#0005,#000b),
+ url('https://images.unsplash.com/photo-1607513746994-51f730a44832?w=1600');
+ background-size:cover;background-position:center;
+}
+.panel{width:90%;max-width:450px;text-align:center;color:white}
+.logo{
+ font-size:clamp(50px,10vw,85px);
+ color:#69d93c;font-weight:1000;
+ text-shadow:5px 5px #28521a,8px 8px 4px black;
+ margin-bottom:30px;
+}
+.btn{
+ width:100%;padding:15px;margin:7px 0;
+ background:#666;color:white;border:3px solid #ddd;
+ font-size:18px;font-weight:bold;
+ box-shadow:0 5px #333;cursor:pointer;
+}
+.btn:hover{background:#888}
+
+#hud{display:none}
+#info{
+ position:fixed;top:12px;left:12px;
+ background:#111c;color:white;
+ padding:12px;line-height:1.8;font-size:12px;
+ pointer-events:none;
+}
+#crosshair{
+ position:fixed;top:50%;left:50%;
+ transform:translate(-50%,-50%);
+ color:white;font-size:28px;
+ text-shadow:1px 1px 3px black;
+ pointer-events:none;
+}
+#top{
+ position:fixed;right:12px;top:12px;
+ display:flex;gap:5px;
+}
+.small{
+ padding:10px;background:#333c;
+ border:2px solid white;color:white;cursor:pointer;
+}
+#hotbar{
+ position:fixed;bottom:15px;left:50%;
+ transform:translateX(-50%);
+ display:flex;gap:3px;padding:6px;
+ background:#222a;border:3px solid #aaa;
+}
+.slot{
+ width:45px;height:45px;
+ background:#444a;border:3px solid #777;
+ display:flex;align-items:center;justify-content:center;
+ font-size:25px;position:relative;cursor:pointer;
+}
+.slot.active{border:3px solid white;transform:scale(1.1)}
+.slot small{position:absolute;top:0;left:3px;color:white;font-size:10px}
+
+#message{
+ position:fixed;top:20%;left:50%;
+ transform:translateX(-50%);
+ background:#222c;color:white;padding:12px;
+ display:none;
+}
+#inventory,#pause{
+ display:none;position:fixed;inset:0;
+ background:#000b;z-index:8;
+ align-items:center;justify-content:center;
+}
+.invbox{
+ background:#555;border:5px solid #aaa;
+ padding:22px;color:white;text-align:center;
+}
+#items{
+ display:grid;grid-template-columns:repeat(4,60px);
+ gap:8px;margin:20px;
+}
+.item{
+ height:60px;background:#333;
+ border:3px solid #aaa;font-size:27px;cursor:pointer;
+}
+#mobile{display:none;position:fixed;bottom:90px;left:10px}
+#mobile button,#actions button{
+ width:45px;height:45px;
+ background:#333c;color:white;border:2px solid white;
+ font-size:18px;
+}
+#actions{display:none;position:fixed;bottom:90px;right:10px;gap:5px}
+
+@media(max-width:650px){
+ #info{font-size:10px}
+ .slot{width:34px;height:37px;font-size:18px}
+ #hotbar{bottom:8px}
+ #mobile{display:block}
+ #actions{display:flex}
+}
+</style>
+</head>
+
+<body>
+
+<div id="menu">
+ <div class="panel">
+  <div class="logo">MINECRAFT</div>
+  <button class="btn" id="start">PLAY GAME</button>
+  <button class="btn" id="help">CONTROLS</button>
+ </div>
+</div>
+
+<div id="hud">
+
+ <div id="info">
+  <b>MINECRAFT WORLD</b><br>
+  W A S D - Move<br>
+  MOUSE - Look<br>
+  SPACE - Jump<br>
+  F - Fly<br>
+  E - Inventory<br>
+  LEFT CLICK - Break<br>
+  RIGHT CLICK - Place<br>
+  ESC - Pause
+ </div>
+
+ <div id="top">
+  <button class="small" id="fly">FLY</button>
+  <button class="small" id="invBtn">INVENTORY</button>
+  <button class="small" id="menuBtn">MENU</button>
+ </div>
+
+ <div id="crosshair">+</div>
+ <div id="hotbar"></div>
+ <div id="message"></div>
+
+</div>
+
+<div id="inventory">
+ <div class="invbox">
+  <h2>INVENTORY</h2>
+  <div id="items"></div>
+  <button class="btn" id="closeInv">CLOSE</button>
+ </div>
+</div>
+
+<div id="pause">
+ <div class="panel">
+  <div class="logo" style="font-size:50px">PAUSED</div>
+  <button class="btn" id="resume">CONTINUE</button>
+  <button class="btn" id="backMenu">MAIN MENU</button>
+ </div>
+</div>
+
+<div id="mobile">
+ <div style="display:grid;grid-template-columns:repeat(3,45px);gap:4px">
+  <div></div><button data-key="KeyW">▲</button><div></div>
+  <button data-key="KeyA">◀</button>
+  <button data-key="KeyS">▼</button>
+  <button data-key="KeyD">▶</button>
+ </div>
+</div>
+
+<div id="actions">
+ <button id="jump">⬆</button>
+ <button id="break">⛏</button>
+ <button id="place">▣</button>
+</div>
+
+<script type="importmap">
+{
+ "imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+ }
+}
+</script>
+
+<script type="module">
+
+import * as THREE from 'three';
+
+// ===================================
+// 1. WORLD
+// ===================================
+
+const scene=new THREE.Scene();
+
+scene.background=new THREE.Color(0x78baf4);
+scene.fog=new THREE.Fog(0x78baf4,45,115);
+
+const camera=new THREE.PerspectiveCamera(
+ 75,innerWidth/innerHeight,0.1,300
+);
+
+camera.rotation.order='YXZ';
+
+const renderer=new THREE.WebGLRenderer({
+ antialias:false
+});
+
+renderer.setSize(innerWidth,innerHeight);
+renderer.setPixelRatio(Math.min(devicePixelRatio,1.5));
+renderer.shadowMap.enabled=true;
+
+document.body.appendChild(renderer.domElement);
+
+// ===================================
+// 2. LIGHTS
+// ===================================
+
+scene.add(new THREE.HemisphereLight(
+ 0xffffff,0x657744,2
+));
+
+const sun=new THREE.DirectionalLight(0xffffff,2.5);
+sun.position.set(30,60,20);
+sun.castShadow=true;
+sun.shadow.mapSize.set(1024,1024);
+scene.add(sun);
+
+// SUN
+const sunBall=new THREE.Mesh(
+ new THREE.SphereGeometry(4,12,12),
+ new THREE.MeshBasicMaterial({color:0xfff4b0})
+);
+
+sunBall.position.set(-35,45,-50);
+scene.add(sunBall);
+
+// ===================================
+// 3. PIXEL TEXTURES
+// ===================================
+
+function makeTexture(base,colors){
+
+ const canvas=document.createElement('canvas');
+ canvas.width=64;
+ canvas.height=64;
+
+ const ctx=canvas.getContext('2d');
+
+ ctx.fillStyle=base;
+ ctx.fillRect(0,0,64,64);
+
+ for(let i=0;i<250;i++){
+
+  ctx.fillStyle=colors[
+   Math.floor(Math.random()*colors.length)
+  ];
+
+  const x=Math.floor(Math.random()*16)*4;
+  const y=Math.floor(Math.random()*16)*4;
+
+  ctx.fillRect(x,y,4,4);
+ }
+
+ const texture=new THREE.CanvasTexture(canvas);
+
+ texture.magFilter=THREE.NearestFilter;
+ texture.minFilter=THREE.NearestFilter;
+
+ return texture;
+}
+
+function material(base,colors){
+
+ return new THREE.MeshLambertMaterial({
+  map:makeTexture(base,colors)
+ });
+}
+
+const grass=material('#579c30',[
+ '#69b83d','#44862c','#377a24','#83c34c'
+]);
+
+const dirt=material('#80512d',[
+ '#9c663c','#6b4225','#b07843','#754729'
+]);
+
+const stone=material('#858585',[
+ '#999999','#696969','#777777','#aaaaaa'
+]);
+
+const sand=material('#e6ca76',[
+ '#f4dc91','#cdb363','#e9ce7a'
+]);
+
+const wood=material('#82502e',[
+ '#9a6438','#674023','#b07842'
+]);
+
+const leaves=material('#28752b',[
+ '#378e30','#1e5e22','#4ba23a','#256b25'
+]);
+
+const snow=material('#eeeeee',[
+ '#ffffff','#d9e6ed','#c8d6dc'
+]);
+
+const waterMaterial=new THREE.MeshLambertMaterial({
+ color:0x268bd0,
+ transparent:true,
+ opacity:0.82
+});
+
+const materials=[
+ grass,dirt,stone,sand,wood,leaves,snow
+];
+
+const icons=['🟩','🟫','🪨','🟨','🪵','🌳','⬜'];
+
+const geometry=new THREE.BoxGeometry(1,1,1);
+
+// ===================================
+// 4. BLOCK SYSTEM
+// ===================================
+
+let blocks=[];
+let blockMap=new Map();
+
+function key(x,y,z){
+ return `${x},${y},${z}`;
+}
+
+function addBlock(x,y,z,type){
+
+ x=Math.round(x);
+ y=Math.round(y);
+ z=Math.round(z);
+
+ const k=key(x,y,z);
+
+ if(blockMap.has(k))return;
+
+ const mesh=new THREE.Mesh(
+  geometry,materials[type]
+ );
+
+ mesh.position.set(x,y,z);
+ mesh.castShadow=true;
+ mesh.receiveShadow=true;
+ mesh.userData.type=type;
+
+ scene.add(mesh);
+
+ blocks.push(mesh);
+ blockMap.set(k,mesh);
+
+}
+
+function removeBlock(mesh){
+
+ scene.remove(mesh);
+
+ blocks=blocks.filter(b=>b!==mesh);
+
+ const p=mesh.position;
+
+ blockMap.delete(key(p.x,p.y,p.z));
+
+}
+
+// ===================================
+// 5. TERRAIN GENERATION
+// ===================================
+
+function terrainHeight(x,z){
+
+ let h=3;
+
+ h+=Math.sin(x*.17)*2;
+ h+=Math.cos(z*.15)*2;
+ h+=Math.sin((x+z)*.12)*1.5;
+
+ // Large mountain
+ const d=Math.sqrt(
+  (x+13)**2+(z+12)**2
+ );
+
+ h+=Math.max(0,11-d*.30);
+
+ // Snow mountain peak
+ return Math.floor(h);
+}
+
+function generateWorld(){
+
+ const size=35;
+
+ for(let x=-size;x<=size;x++){
+
+  for(let z=-size;z<=size;z++){
+
+   const h=terrainHeight(x,z);
+
+   for(let y=-3;y<=h;y++){
+
+    let type=2;
+
+    if(y===h){
+     type=1;
+    }
+
+    if(y<h&&y>=h-3){
+     type=1;
+    }
+
+    if(y===h&&h>9){
+     type=6;
+    }
+
+    if(y===h&&x>8&&x<16&&z>-8&&z<8){
+     type=3;
+    }
+
+    addBlock(x,y,z,type);
+
+   }
+  }
+ }
+}
+
+generateWorld();
+
+// ===================================
+// 6. TREES
+// ===================================
+
+function makeTree(x,z){
+
+ const h=terrainHeight(x,z);
+
+ for(let y=1;y<=4;y++){
+  addBlock(x,h+y,z,4);
+ }
+
+ for(let dx=-2;dx<=2;dx++){
+
+  for(let dz=-2;dz<=2;dz++){
+
+   for(let dy=3;dy<=6;dy++){
+
+    if(Math.abs(dx)+Math.abs(dz)<4){
+     addBlock(x+dx,h+dy,z+dz,5);
+    }
+
+   }
+  }
+ }
+}
+
+for(let i=0;i<100;i++){
+
+ const x=Math.floor(Math.random()*65)-32;
+ const z=Math.floor(Math.random()*65)-32;
+
+ if(Math.abs(x)<5&&Math.abs(z)<5)continue;
+
+ if(x>7&&x<17&&z>-9&&z<9)continue;
+
+ makeTree(x,z);
+}
+
+// ===================================
+// 7. WATER
+// ===================================
+
+const lake=new THREE.Mesh(
+ new THREE.PlaneGeometry(10,14),
+ waterMaterial
+);
+
+lake.rotation.x=-Math.PI/2;
+lake.position.set(12,3.5,0);
+
+scene.add(lake);
+
+// ===================================
+// 8. FLOWERS
+// ===================================
+
+const flowerColors=[
+ 0xff3333,0xffdd22,0xffaaff,0xffffff
+];
+
+for(let i=0;i<150;i++){
+
+ const x=Math.floor(Math.random()*60)-30;
+ const z=Math.floor(Math.random()*60)-30;
+
+ if(Math.abs(x)<4&&Math.abs(z)<4)continue;
+
+ const h=terrainHeight(x,z);
+
+ const flower=new THREE.Group();
+
+ const stem=new THREE.Mesh(
+  new THREE.BoxGeometry(.12,.35,.12),
+  new THREE.MeshLambertMaterial({color:0x278b2a})
+ );
+
+ stem.position.y=.2;
+ flower.add(stem);
+
+ const head=new THREE.Mesh(
+  new THREE.BoxGeometry(.25,.25,.25),
+  new THREE.MeshLambertMaterial({
+   color:flowerColors[
+    Math.floor(Math.random()*flowerColors.length)
+   ]
+  })
+ );
+
+ head.position.y=.45;
+ flower.add(head);
+
+ flower.position.set(x,h+.5,z);
+
+ scene.add(flower);
+}
+
+// ===================================
+// 9. CLOUDS
+// ===================================
+
+const cloudMaterial=new THREE.MeshLambertMaterial({
+ color:0xffffff
+});
+
+for(let i=0;i<22;i++){
+
+ const cloud=new THREE.Group();
+
+ for(let j=0;j<5;j++){
+
+  const part=new THREE.Mesh(
+   new THREE.BoxGeometry(2,1,2),
+   cloudMaterial
+  );
+
+  part.position.set(j*1.4,Math.random()*.2,0);
+
+  cloud.add(part);
+ }
+
+ cloud.position.set(
+  Math.random()*120-60,
+  23+Math.random()*10,
+  Math.random()*120-60
+ );
+
+ scene.add(cloud);
+}
+
+// ===================================
+// 10. PLAYER
+// ===================================
+
+let player={
+ x:0,
+ z:5,
+ y:terrainHeight(0,5)+.5,
+ vy:0,
+ ground:true
+};
+
+let yaw=0;
+let pitch=0;
+
+let playing=false;
+let flying=false;
+let mouseLocked=false;
+let selected=0;
+
+let keys={};
+
+// ===================================
+// 11. HOTBAR
+// ===================================
+
+const hotbar=document.getElementById('hotbar');
+
+for(let i=0;i<7;i++){
+
+ const slot=document.createElement('div');
+
+ slot.className='slot'+(i===0?' active':'');
+
+ slot.innerHTML=icons[i]+
+ '<small>'+(i+1)+'</small>';
+
+ slot.onclick=()=>selectBlock(i);
+
+ hotbar.appendChild(slot);
+}
+
+function selectBlock(n){
+
+ selected=n;
+
+ document.querySelectorAll('.slot').forEach((s,i)=>{
+
+  s.classList.toggle('active',i===n);
+
+ });
+}
+
+// ===================================
+// 12. INVENTORY
+// ===================================
+
+const items=document.getElementById('items');
+
+for(let i=0;i<7;i++){
+
+ const b=document.createElement('button');
+
+ b.className='item';
+ b.textContent=icons[i];
+
+ b.onclick=()=>{
+
+  selectBlock(i);
+  closeInventory();
+
+ };
+
+ items.appendChild(b);
+}
+
+function openInventory(){
+
+ document.getElementById('inventory').style.display='flex';
+
+ document.exitPointerLock();
+
+}
+
+function closeInventory(){
+
+ document.getElementById('inventory').style.display='none';
+
+ if(playing){
+  renderer.domElement.requestPointerLock();
+ }
+
+}
+
+document.getElementById('invBtn').onclick=openInventory;
+document.getElementById('closeInv').onclick=closeInventory;
+
+// ===================================
+// 13. MENU
+// ===================================
+
+function startGame(){
+
+ document.getElementById('menu').style.display='none';
+
+ document.getElementById('hud').style.display='block';
+
+ playing=true;
+
+ renderer.domElement.requestPointerLock();
+
+}
+
+function goMenu(){
+
+ playing=false;
+
+ document.exitPointerLock();
+
+ document.getElementById('menu').style.display='flex';
+
+ document.getElementById('hud').style.display='none';
+
+ document.getElementById('pause').style.display='none';
+
+}
+
+document.getElementById('start').onclick=startGame;
+
+document.getElementById('help').onclick=()=>{
+
+ alert(
+  'WASD - Move\n'+
+  'MOUSE - Look\n'+
+  'SPACE - Jump\n'+
+  'F - Fly\n'+
+  'E - Inventory\n'+
+  'LEFT CLICK - Break\n'+
+  'RIGHT CLICK - Place'
+ );
+
+};
+
+document.getElementById('menuBtn').onclick=goMenu;
+document.getElementById('backMenu').onclick=goMenu;
+
+document.getElementById('resume').onclick=()=>{
+
+ document.getElementById('pause').style.display='none';
+
+ playing=true;
+
+ renderer.domElement.requestPointerLock();
+
+};
+
+// ===================================
+// 14. KEYBOARD
+// ===================================
+
+document.addEventListener('keydown',e=>{
+
+ keys[e.code]=true;
+
+ if(e.code.startsWith('Digit')){
+
+  const n=Number(e.code.slice(5));
+
+  if(n>=1&&n<=7)selectBlock(n-1);
+
+ }
+
+ if(e.code==='KeyF'){
+
+  flying=!flying;
+
+  showMessage(flying?'FLY ON':'FLY OFF');
+
+ }
+
+ if(e.code==='KeyE')openInventory();
+
+});
+
+document.addEventListener('keyup',e=>{
+ keys[e.code]=false;
+});
+
+// ===================================
+// 15. CAMERA
+// ===================================
+
+document.addEventListener('mousemove',e=>{
+
+ if(!mouseLocked||!playing)return;
+
+ yaw-=e.movementX*.002;
+ pitch-=e.movementY*.002;
+
+ pitch=Math.max(-1.5,Math.min(1.5,pitch));
+
+});
+
+document.addEventListener('pointerlockchange',()=>{
+
+ mouseLocked=
+ document.pointerLockElement===renderer.domElement;
+
+ if(!mouseLocked&&playing&&
+ document.getElementById('inventory').style.display!=='flex'){
+
+  document.getElementById('pause').style.display='flex';
+
+  playing=false;
+
+ }
+
+});
+
+// ===================================
+// 16. BLOCK BREAK AND PLACE
+// ===================================
+
+const raycaster=new THREE.Raycaster();
+
+function getTarget(){
+
+ raycaster.setFromCamera(
+  new THREE.Vector2(0,0),
+  camera
+ );
+
+ const hits=raycaster.intersectObjects(blocks);
+
+ if(hits.length&&hits[0].distance<7){
+  return hits[0];
+ }
+
+ return null;
+}
+
+function breakBlock(){
+
+ const hit=getTarget();
+
+ if(!hit)return;
+
+ if(hit.object.position.y<=-3)return;
+
+ removeBlock(hit.object);
+
+}
+
+function placeBlock(){
+
+ const hit=getTarget();
+
+ if(!hit)return;
+
+ const p=hit.object.position.clone();
+
+ p.add(hit.face.normal);
+
+ addBlock(p.x,p.y,p.z,selected);
+
+}
+
+document.addEventListener('mousedown',e=>{
+
+ if(!playing||!mouseLocked)return;
+
+ if(e.button===0)breakBlock();
+
+ if(e.button===2)placeBlock();
+
+});
+
+document.addEventListener('contextmenu',e=>{
+ e.preventDefault();
+});
+
+// ===================================
+// 17. COLLISION
+// ===================================
+
+function playerBlocked(x,feet,z){
+
+ const points=[
+  [x-.25,z-.25],
+  [x+.25,z-.25],
+  [x-.25,z+.25],
+  [x+.25,z+.25]
+ ];
+
+ const bottom=Math.floor(feet+.1);
+ const top=Math.floor(feet+1.7);
+
+ for(const [px,pz] of points){
+
+  const bx=Math.floor(px+.5);
+  const bz=Math.floor(pz+.5);
+
+  for(let y=bottom;y<=top;y++){
+
+   if(blockMap.has(key(bx,y,bz))){
+    return true;
+   }
+
+  }
+ }
+
+ return false;
+}
+
+// ===================================
+// 18. MOVEMENT
+// ===================================
+
+function update(dt){
+
+ let forward=0;
+ let side=0;
+
+ if(keys.KeyW)forward++;
+ if(keys.KeyS)forward--;
+ if(keys.KeyD)side++;
+ if(keys.KeyA)side--;
+
+ let dx=-Math.sin(yaw)*forward+
+ Math.cos(yaw)*side;
+
+ let dz=-Math.cos(yaw)*forward-
+ Math.sin(yaw)*side;
+
+ const length=Math.hypot(dx,dz);
+
+ if(length>0){
+  dx/=length;
+  dz/=length;
+ }
+
+ const speed=5;
+
+ const nx=player.x+dx*speed*dt;
+ const nz=player.z+dz*speed*dt;
+
+ if(!playerBlocked(nx,player.y,player.z)){
+  player.x=nx;
+ }
+
+ if(!playerBlocked(player.x,player.y,nz)){
+  player.z=nz;
+ }
+
+ if(flying){
+
+  if(keys.Space)player.y+=speed*dt;
+
+  if(keys.ShiftLeft)player.y-=speed*dt;
+
+ }else{
+
+  if(keys.Space&&player.ground){
+
+   player.vy=8;
+   player.ground=false;
+
+  }
+
+  player.vy-=20*dt;
+
+  const nextY=player.y+player.vy*dt;
+
+  if(player.vy<=0){
+
+   const ground=terrainHeight(
+    Math.round(player.x),
+    Math.round(player.z)
+   )+.5;
+
+   if(nextY<=ground){
+
+    player.y=ground;
+    player.vy=0;
+    player.ground=true;
+
+   }else{
+
+    player.y=nextY;
+
+   }
+
+  }else if(!playerBlocked(player.x,nextY,player.z)){
+
+   player.y=nextY;
+
+  }else{
+
+   player.vy=0;
+
+  }
+
+ }
+
+ camera.position.set(
+  player.x,
+  player.y+1.6,
+  player.z
+ );
+
+ camera.rotation.y=yaw;
+ camera.rotation.x=pitch;
+
+}
+
+// ===================================
+// 19. MOBILE
+// ===================================
+
+document.querySelectorAll('[data-key]').forEach(btn=>{
+
+ btn.addEventListener('touchstart',e=>{
+
+  e.preventDefault();
+
+  keys[btn.dataset.key]=true;
+
+ });
+
+ btn.addEventListener('touchend',e=>{
+
+  e.preventDefault();
+
+  keys[btn.dataset.key]=false;
+
+ });
+
+});
+
+document.getElementById('jump').addEventListener('touchstart',e=>{
+
+ e.preventDefault();
+
+ if(flying){
+
+  player.y+=1;
+
+ }else if(player.ground){
+
+  player.vy=8;
+  player.ground=false;
+
+ }
+
+});
+
+document.getElementById('break').addEventListener('touchstart',e=>{
+
+ e.preventDefault();
+ breakBlock();
+
+});
+
+document.getElementById('place').addEventListener('touchstart',e=>{
+
+ e.preventDefault();
+ placeBlock();
+
+});
+
+// ===================================
+// 20. MESSAGE
+// ===================================
+
+function showMessage(text){
+
+ const m=document.getElementById('message');
+
+ m.textContent=text;
+ m.style.display='block';
+
+ setTimeout(()=>{
+  m.style.display='none';
+ },1500);
+
+}
+
+document.getElementById('fly').onclick=()=>{
+
+ flying=!flying;
+
+ showMessage(flying?'FLY ON':'FLY OFF');
+
+};
+
+// ===================================
+// 21. GAME LOOP
+// ===================================
+
+const clock=new THREE.Clock();
+
+function animate(){
+
+ requestAnimationFrame(animate);
+
+ const dt=Math.min(clock.getDelta(),.04);
+
+ if(playing&&mouseLocked){
+  update(dt);
+ }
+
+ renderer.render(scene,camera);
+
+}
+
+animate();
+
+// ===================================
+// 22. RESIZE
+// ===================================
+
+window.addEventListener('resize',()=>{
+
+ camera.aspect=innerWidth/innerHeight;
+
+ camera.updateProjectionMatrix();
+
+ renderer.setSize(innerWidth,innerHeight);
+
+});
+
+</script>
+</body>
+</html>
